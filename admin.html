@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shadow Assassin Admin — edit the game without coding</title>
+<style>
+  body { font-family:'Segoe UI',system-ui,sans-serif; background:#10131a; color:#fff; margin:0; }
+  .wrap { max-width:760px; margin:0 auto; padding:18px 14px 60px; }
+  h1 { font-size:22px; } h2 { font-size:16px; margin:0 0 10px; color:#f5c542; }
+  .card { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1); border-radius:14px; padding:16px; margin-bottom:14px; }
+  label { display:block; font-size:12px; opacity:.75; margin:10px 0 4px; }
+  input, select, textarea { width:100%; padding:9px; border-radius:9px; border:1px solid rgba(255,255,255,.2); background:rgba(255,255,255,.08); color:#fff; font-size:14px; box-sizing:border-box; }
+  select option { color:#000; }
+  input[type="checkbox"] { width:auto; }
+  .row3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
+  .btn { border:none; cursor:pointer; font-weight:700; border-radius:10px; padding:11px 16px; background:linear-gradient(135deg,#f5c542,#e08b00); color:#231600; font-size:14px; }
+  .btn.ghost { background:rgba(255,255,255,.12); color:#fff; }
+  .btn.small { padding:7px 10px; font-size:12px; }
+  .btn:disabled { opacity:.4; cursor:not-allowed; }
+  .muted { opacity:.7; font-size:13px; line-height:1.5; }
+  .item { border:1px solid rgba(255,255,255,.12); border-radius:10px; padding:10px; margin-bottom:8px; }
+  #msg { position:sticky; top:8px; background:#1f7a3d; padding:10px 14px; border-radius:10px; display:none; z-index:5; }
+  #msg.err { background:#8b1a1a; }
+  #loadSummary { display:none; margin-top:10px; font-weight:600; color:#7fd48a; }
+  #guardNote { color:#f5c542; font-weight:600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🛠 Shadow Assassin Admin</h1>
+  <p class="muted">Edit everything, save, and the game updates itself — no coding, no new APK. The game reads <b>config.json</b> from this site on every start. After you save, put the new <b>config.json</b> back at the repo root (GitHub web upload, or push it) — the game picks it up within a minute or two.</p>
+  <p class="muted">Push notifications are NOT sent from here — send them from the Firebase Console → Cloud Messaging, to topic <b>all</b>. The game asks the notification permission once, at app start.</p>
+  <div id="msg"></div>
+
+  <div class="card">
+    <h2>1 · Load your current config</h2>
+    <label>Config URL (where the game reads it from)</label>
+    <input id="cfgUrl" type="text" value="https://drsharmag.github.io/shadow-assassin/config.json">
+    <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap">
+      <button class="btn" id="loadUrl">Load from URL</button>
+      <button class="btn ghost" id="loadFileBtn">Open config.json file</button>
+      <input type="file" id="loadFile" accept=".json" style="display:none">
+    </div>
+    <div id="loadSummary"></div>
+  </div>
+
+  <div class="card"><h2>📺 Ads</h2>
+    <label><input type="checkbox" id="f_adsOn"> Ads ON (uncheck to turn ALL ads off)</label>
+    <p class="muted">Ads OFF means the game plays with no ads at all — and rewards (free chest, double coins, revive) are given straight away, with no ad in between. Nothing gets stuck.</p>
+    <div class="row3">
+      <div><label>Interstitial cooldown (seconds)</label><input id="f_cool" type="number" min="0" max="300"></div>
+      <div><label>Min actions between ads</label><input id="f_minAct" type="number" min="0" max="10"></div>
+    </div>
+    <p class="muted">Defaults (v43 behaviour): 30 seconds, 2 actions. Ads never show in the middle of a match.</p>
+  </div>
+
+  <div class="card"><h2>📣 Announcement banner</h2>
+    <label><input type="checkbox" id="f_bannerOn"> Show banner on the lobby</label>
+    <label>Banner text</label><input id="f_bannerText" type="text" placeholder="e.g. Diwali week bonus — double coins on every level 🎯">
+  </div>
+
+  <div class="card"><h2>📢 Broadcast popup</h2>
+    <label><input type="checkbox" id="f_bcOn"> Show popup on the lobby</label>
+    <label>Title</label><input id="f_bcTitle" type="text" placeholder="e.g. Big news">
+    <label>Message</label><textarea id="f_bcText" rows="2" placeholder="e.g. Level 21 is out — play now!"></textarea>
+    <div class="row3">
+      <div><label>Version (players see each version once)</label><input id="f_bcVer" type="number" min="0"></div>
+    </div>
+    <label><input type="checkbox" id="f_bcBump"> Send as new (bump version on save)</label>
+    <p class="muted">Every player sees a broadcast version once. To send the same message again, bump the version.</p>
+  </div>
+
+  <div class="card"><h2>🤝 Sponsor cards</h2>
+    <div id="sponsors"></div>
+    <button class="btn ghost small" id="addSponsor">+ Add sponsor</button>
+    <p class="muted">Cards show on the lobby, under the banner. A card with Show unchecked is hidden.</p>
+  </div>
+
+  <div class="card"><h2>🔔 Daily reminder</h2>
+    <label>Reminder hour (24-hour clock)</label>
+    <input id="f_notifyHour" type="number" min="0" max="23">
+    <p class="muted">The game reminds the player once a day at this hour ("Your daily bonus and free chest are ready"). Default: 8 (8 AM). The reminder only runs if the player allowed notifications.</p>
+  </div>
+
+  <div class="card"><h2>💾 Save</h2>
+    <p class="muted" id="guardNote">⚠️ Load a valid config first (section 1) — Save stays locked until then, so a bad file can never overwrite the live one.</p>
+    <div style="display:flex; gap:8px; flex-wrap:wrap">
+      <button class="btn" id="download" disabled>⬇ Download config.json</button>
+      <button class="btn ghost" id="copyJson" disabled>📋 Copy JSON</button>
+    </div>
+    <p class="muted">After downloading, upload the file to the <b>drsharmag/shadow-assassin</b> repo root (GitHub → Add file → Upload files → config.json → Commit). The game fetches it fresh on every start, so no new APK is needed.</p>
+  </div>
+</div>
+<script>
+var CFG_URL = 'https://drsharmag.github.io/shadow-assassin/config.json';
+var DEFAULTS = { ads:{enabled:true, cooldownSec:30, minActions:2},
+                 banner:{on:false, text:''},
+                 bc:{on:false, title:'', text:'', ver:0},
+                 sponsors:[],
+                 notify:{hour:8} };
+var CFG = null;          // the loaded config object (never null after a good load)
+var loaded = false;      // SAVE-GUARD: stays false until a VALID config is loaded
+function $(id){ return document.getElementById(id); }
+function msg(t, isErr){ var m=$('msg'); m.textContent=t; m.className = isErr ? 'err' : ''; m.style.display='block'; setTimeout(function(){ m.style.display='none'; }, 4000); }
+
+function validConfig(c){
+  if (!c || typeof c !== 'object') return 'not a JSON object';
+  if (!c.ads || typeof c.ads !== 'object') return 'missing "ads"';
+  if (typeof c.ads.enabled !== 'boolean') return '"ads.enabled" must be true/false';
+  if (typeof c.ads.cooldownSec !== 'number' || c.ads.cooldownSec < 0) return '"ads.cooldownSec" must be a number (0 or more)';
+  if (typeof c.ads.minActions !== 'number' || c.ads.minActions < 0) return '"ads.minActions" must be a number (0 or more)';
+  if (!c.banner || typeof c.banner !== 'object') return 'missing "banner"';
+  if (!c.bc || typeof c.bc !== 'object') return 'missing "bc"';
+  if (typeof c.bc.ver !== 'number' || c.bc.ver < 0) return '"bc.ver" must be a number (0 or more)';
+  if (!Array.isArray(c.sponsors)) return '"sponsors" must be a list';
+  if (!c.notify || typeof c.notify !== 'object') return 'missing "notify"';
+  if (typeof c.notify.hour !== 'number' || c.notify.hour < 0 || c.notify.hour > 23) return '"notify.hour" must be 0–23';
+  return null;
+}
+function unlockSave(){
+  loaded = true;
+  $('download').disabled = false;
+  $('copyJson').disabled = false;
+  $('guardNote').textContent = '✅ Config loaded — you can save now.';
+}
+function fill(c){
+  CFG = JSON.parse(JSON.stringify(c));
+  $('f_adsOn').checked = !!CFG.ads.enabled;
+  $('f_cool').value = CFG.ads.cooldownSec;
+  $('f_minAct').value = CFG.ads.minActions;
+  $('f_bannerOn').checked = !!CFG.banner.on;
+  $('f_bannerText').value = CFG.banner.text || '';
+  $('f_bcOn').checked = !!CFG.bc.on;
+  $('f_bcTitle').value = CFG.bc.title || '';
+  $('f_bcText').value = CFG.bc.text || '';
+  $('f_bcVer').value = CFG.bc.ver;
+  $('f_bcBump').checked = false;
+  $('f_notifyHour').value = CFG.notify.hour;
+  renderSponsors();
+}
+function renderSponsors(){
+  var w = $('sponsors'); w.innerHTML = '';
+  (CFG.sponsors || []).forEach(function(s, i){
+    var d = document.createElement('div'); d.className = 'item';
+    d.innerHTML =
+      '<label>Company</label><input data-k="company" value="' + esc(s.company || '') + '">' +
+      '<label>Card title</label><input data-k="title" value="' + esc(s.title || '') + '">' +
+      '<label>Card text</label><input data-k="text" value="' + esc(s.text || '') + '">' +
+      '<label>Button label</label><input data-k="btn" value="' + esc(s.btn || 'Visit') + '">' +
+      '<label>Link (opens in browser)</label><input data-k="link" value="' + esc(s.link || '') + '">' +
+      '<label>Image URL (optional)</label><input data-k="img" value="' + esc(s.img || '') + '">' +
+      '<label><input type="checkbox" data-k="on"' + (s.on !== false ? ' checked' : '') + '> Show this card</label>' +
+      '<div style="margin-top:8px"><button class="btn ghost small" type="button">✕ Remove</button></div>';
+    d.querySelectorAll('input[data-k]').forEach(function(inp){
+      inp.addEventListener('input', function(){
+        var k = inp.getAttribute('data-k');
+        CFG.sponsors[i][k] = (k === 'on') ? inp.checked : inp.value;
+      });
+    });
+    d.querySelector('button').addEventListener('click', function(){
+      CFG.sponsors.splice(i, 1); renderSponsors();
+    });
+    w.appendChild(d);
+  });
+  if (!(CFG.sponsors || []).length) w.innerHTML = '<p class="muted">No sponsors yet.</p>';
+}
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
+
+function collect(){
+  // Panel edits are written onto the loaded config, so keys the panel
+  // does not show survive a load -> edit -> save round-trip untouched.
+  var c = JSON.parse(JSON.stringify(CFG));
+  c.ads.enabled = $('f_adsOn').checked;
+  var cool = Math.floor(Number($('f_cool').value));
+  c.ads.cooldownSec = (isFinite(cool) && cool >= 0 && cool <= 300) ? cool : 30;
+  var ma = Math.floor(Number($('f_minAct').value));
+  c.ads.minActions = (isFinite(ma) && ma >= 0 && ma <= 10) ? ma : 2;
+  c.banner.on = $('f_bannerOn').checked;
+  c.banner.text = $('f_bannerText').value;
+  c.bc.on = $('f_bcOn').checked;
+  c.bc.title = $('f_bcTitle').value;
+  c.bc.text = $('f_bcText').value;
+  var ver = Math.floor(Number($('f_bcVer').value));
+  c.bc.ver = (isFinite(ver) && ver >= 0) ? ver : 0;
+  if ($('f_bcBump').checked){ c.bc.ver = c.bc.ver + 1; $('f_bcVer').value = c.bc.ver; $('f_bcBump').checked = false; }
+  var h = Math.floor(Number($('f_notifyHour').value));
+  c.notify.hour = (isFinite(h) && h >= 0 && h <= 23) ? h : 8;
+  return c;
+}
+function serializeConfig(c){ return JSON.stringify(c, null, 1); }
+
+function loadFromObject(c, where){
+  var err = validConfig(c);
+  if (err){ msg('That config is not valid: ' + err + ' — nothing was loaded, the live config is untouched.', true); return false; }
+  fill(c);
+  unlockSave();
+  var sum = $('loadSummary');
+  sum.style.display = 'block';
+  sum.textContent = '✅ Loaded from ' + where + ' — ads ' + (c.ads.enabled ? 'ON' : 'OFF') + ', banner ' + (c.banner.on ? 'ON' : 'off') + ', broadcast ' + (c.bc.on ? 'ON (v' + c.bc.ver + ')' : 'off') + ', ' + (c.sponsors || []).length + ' sponsor(s), reminder at ' + c.notify.hour + ':00.';
+  return true;
+}
+async function loadFromUrl(silent){
+  var url = $('cfgUrl').value.trim() || CFG_URL;
+  try {
+    var r = await fetch(url, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    var c = await r.json();
+    loadFromObject(c, 'URL');
+  } catch(e){
+    if (!silent) msg('Could not load from the URL (' + e.message + ') — check the URL, or open a config.json file instead.', true);
+  }
+}
+$('loadUrl').addEventListener('click', function(){ loadFromUrl(false); });
+$('loadFileBtn').addEventListener('click', function(){ $('loadFile').click(); });
+$('loadFile').addEventListener('change', function(){
+  var f = $('loadFile').files[0]; if (!f) return;
+  var rd = new FileReader();
+  rd.onload = function(){
+    try { loadFromObject(JSON.parse(rd.result), 'file "' + f.name + '"'); }
+    catch(e){ msg('That file is not valid JSON: ' + e.message, true); }
+  };
+  rd.readAsText(f);
+});
+$('addSponsor').addEventListener('click', function(){
+  if (!loaded){ msg('Load a config first (section 1).', true); return; }
+  CFG.sponsors.push({ company:'', title:'', text:'', btn:'Visit', link:'', img:'', on:true });
+  renderSponsors();
+});
+$('download').addEventListener('click', function(){
+  if (!loaded){ msg('Load a valid config first — Save is locked until then.', true); return; }
+  var c = collect();
+  var err = validConfig(c);
+  if (err){ msg('Cannot save: ' + err, true); return; }
+  var blob = new Blob([serializeConfig(c)], { type: 'application/json' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'config.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  msg('config.json downloaded — upload it to the repo root and the game picks it up.');
+});
+$('copyJson').addEventListener('click', function(){
+  if (!loaded){ msg('Load a valid config first — Save is locked until then.', true); return; }
+  var c = collect();
+  var err = validConfig(c);
+  if (err){ msg('Cannot save: ' + err, true); return; }
+  var done = function(){ msg('Config JSON copied — paste it into config.json in the repo.'); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(serializeConfig(c)).then(done, function(){ fallbackCopy(); });
+  else fallbackCopy();
+  function fallbackCopy(){
+    var ta = document.createElement('textarea');
+    ta.value = serializeConfig(c); document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch(e){ msg('Copy failed — use Download instead.', true); }
+    ta.remove();
+  }
+});
+
+/* Auto-load the live config on open, so the panel never sits on blank defaults. */
+fill(JSON.parse(JSON.stringify(DEFAULTS)));
+loadFromUrl(true);
+</script>
+</body>
+</html>

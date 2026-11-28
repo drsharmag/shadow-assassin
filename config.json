@@ -1,0 +1,21 @@
+{
+ "ads": {
+  "cooldownSec": 30,
+  "enabled": true,
+  "minActions": 2
+ },
+ "banner": {
+  "on": false,
+  "text": ""
+ },
+ "bc": {
+  "on": false,
+  "text": "",
+  "title": "",
+  "ver": 0
+ },
+ "notify": {
+  "hour": 8
+ },
+ "sponsors": []
+}
