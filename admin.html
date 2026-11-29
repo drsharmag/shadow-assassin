@@ -232,7 +232,21 @@ $('download').addEventListener('click', function(){
   var c = collect();
   var err = validConfig(c);
   if (err){ msg('Cannot save: ' + err, true); return; }
-  var blob = new Blob([serializeConfig(c)], { type: 'application/json' });
+  var json = serializeConfig(c);
+  /* v46: inside the SA Admin app, save straight to Downloads via the native
+     bridge — an Android WebView cannot download blob: URLs, so the old
+     blob path below stays as the browser fallback only. */
+  if (window.AndroidAdmin && typeof window.AndroidAdmin.saveConfig === 'function'){
+    var res = '';
+    try { res = window.AndroidAdmin.saveConfig(json); } catch(e){ res = 'error:' + (e && e.message ? e.message : e); }
+    if (res && res.indexOf('ok:') === 0){
+      msg('Saved to Downloads as "' + res.slice(3) + '" — upload it to the repo root and the game picks it up.');
+    } else {
+      msg('Save failed in the app (' + res + ') — use Download in a browser instead.', true);
+    }
+    return;
+  }
+  var blob = new Blob([json], { type: 'application/json' });
   var a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'config.json';
